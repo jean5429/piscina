@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clima da Piscina</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&display=swap" rel="stylesheet">
+    
+    <style>
+        
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        
+        @keyframes wave {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        .wave-background {
+            background: linear-gradient(135deg, #06b6d4, #3b82f6, #0ea5e9);
+            background-size: 200% 200%;
+            animation: wave 15s ease infinite;
+        }
+
+        
+        #tempMarker {
+            transition: left 0.5s ease-out;
+            
+            filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));
+        }
+
+        
+        .temp-gradient {
+            background: linear-gradient(to right, #0c4a6e, #38bdf8, #facc15, #fb923c);
+        }
+    </style>
+</head>
+<body class="wave-background min-h-screen p-4 sm:p-8 flex items-center justify-center">
+
+    
+    <div class="bg-white/90 backdrop-blur-sm rounded-2xl shadow-2xl p-6 sm:p-8 w-full max-w-md">
+        
+        <h1 class="text-3xl font-bold text-center text-blue-800 mb-6">Clima da Piscina</h1>
+
+        
+        <div class="mb-4">
+            <label for="locationInput" class="block text-sm font-medium text-gray-700 mb-1">Sua Localização</label>
+            <div class="flex space-x-2">
+                <input type="text" id="locationInput" placeholder="Digite a cidade e estado" class="flex-grow w-full px-4 py-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                
+                
+                <button id="geolocateBtn" title="Usar minha localização atual" class="flex-shrink-0 px-4 py-3 bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                        <path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd" />
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        
+        <button id="getWeatherBtn" class="w-full bg-blue-600 text-white font-bold py-3 px-6 rounded-lg shadow-lg hover:bg-blue-700 transition-all text-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
+            Verificar Temperatura
+        </button>
+
+        
+        <div id="messageBox" class="text-center text-gray-600 mt-4 min-h-[1.5em]"></div>
+
+        
+        <div id="results" class="mt-6 hidden">
+            
+            
+            <p id="weatherInfo" class="text-center text-gray-700 mb-4 text-lg"></p>
+
+            
+            <div class="text-center mb-6">
+                <span class="text-sm font-medium text-gray-600">Temperatura estimada da piscina</span>
+                <div id="poolTempDisplay" class="text-7xl font-extrabold text-blue-800" style="filter: drop-shadow(0 4px 6px rgba(0,0,0,0.1));">
+                    --°C
+                </div>
+            </div>
+
+            
+            <div class="w-full px-2 sm:px-4">
+                <div class="relative h-4 w-full rounded-full temp-gradient shadow-inner">
+                    
+                    <div id="tempMarker" class="absolute -top-1 w-6 h-6 rounded-full bg-white border-4 border-blue-700" style="left: 0%;">
+                        
+                        <div class="w-full h-full rounded-full bg-blue-600 opacity-50"></div>
+                    </div>
+                </div>
+                
+                <div class="flex justify-between text-xs font-medium text-gray-600 mt-2">
+                    <span>Gelada</span>
+                    <span>Tolerável</span>
+                    <span>Ideal</span>
+                </div>
+            </div>
+
+            
+            <div class="mt-8 text-center bg-blue-50 p-4 rounded-lg border border-blue-200">
+                <h3 id="poolStatus" class="text-2xl font-bold text-blue-900 mb-2">--</h3>
+                <p id="poolDescription" class="text-gray-700">--</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        
+        const locationInput = document.getElementById('locationInput');
+        const geolocateBtn = document.getElementById('geolocateBtn');
+        const getWeatherBtn = document.getElementById('getWeatherBtn');
+        const messageBox = document.getElementById('messageBox');
+        const results = document.getElementById('results');
+        const weatherInfo = document.getElementById('weatherInfo');
+        const poolTempDisplay = document.getElementById('poolTempDisplay');
+        const tempMarker = document.getElementById('tempMarker');
+        const poolStatus = document.getElementById('poolStatus');
+        const poolDescription = document.getElementById('poolDescription');
+
+        
+        const CATEGORIES = {
+            GELADA: {
+                status: "Gelada",
+                description: "Água extremamente fria. Natação apenas para corajosos e por curtos períodos. Recreação impossível."
+            },
+            FRIA: {
+                status: "Fria",
+                description: "Boa para natação e exercícios (lap swimming), mas muito fria para ficar parado ou para recreação."
+            },
+            TOLERAVEL: {
+                status: "Tolerável",
+                description: "Natação torna-se agradável. Recreação é possível, mas pode dar um pouco de frio ao sair da água."
+            },
+            AGRADAVEL: {
+                status: "Agradável",
+                description: "Ótima para natação e recreação. Refrescante na medida certa para um dia de calor."
+            },
+            IDEAL: {
+                status: "Ideal",
+                description: "Perfeita para todas as atividades. Água morna, ideal para relaxar, brincar e nadar longamente."
+            }
+        };
+
+        
+
+        
+        window.addEventListener('load', getLocation);
+
+        
+        geolocateBtn.addEventListener('click', getLocation);
+
+        
+        getWeatherBtn.addEventListener('click', handleManualWeather);
+        
+        
+        locationInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                handleManualWeather();
+            }
+        });
+
+        
+
+        
+        
+        
+        function getLocation() {
+            if (navigator.geolocation) {
+                showMessage("Obtendo sua localização...");
+                results.classList.add('hidden'); 
+                navigator.geolocation.getCurrentPosition(locationSuccess, locationError);
+            } else {
+                showMessage("Geolocalização não é suportada. Usando padrão.");
+                useDefaultLocation();
+            }
+        }
+
+        
+        
+        
+        async function locationSuccess(position) {
+            const { latitude, longitude } = position.coords;
+            try {
+                
+                const geoResponse = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}&format=json`);
+                if (!geoResponse.ok) throw new Error('Falha ao buscar nome da cidade');
+                
+                const geoData = await geoResponse.json();
+                
+                
+                const city = geoData.address?.city || geoData.address?.town || geoData.address?.village || "Localização Desconhecida";
+                const state = geoData.address?.state || "";
+                locationInput.value = `${city}, ${state.split(' ')[0]}`; 
+                
+                
+                await fetchAndDisplayWeather(latitude, longitude);
+
+            } catch (error) {
+                console.error("Erro no locationSuccess:", error);
+                showMessage("Erro ao buscar dados. Usando padrão.", true);
+                useDefaultLocation();
+            }
+        }
+
+        
+        
+        
+        function locationError(error) {
+            showMessage("Localização negada. Usando padrão.");
+            useDefaultLocation();
+        }
+
+        
+        
+        
+        function useDefaultLocation() {
+            locationInput.value = "Americana, SP";
+            handleManualWeather();
+        }
+
+        
+        
+        
+        async function handleManualWeather() {
+            const query = locationInput.value;
+            if (!query) {
+                showMessage("Por favor, digite uma localização.", true);
+                return;
+            }
+
+            showMessage(`Buscando dados para ${query}...`);
+            results.classList.add('hidden');
+
+            try {
+                
+                
+                const geoResponse = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=1`);
+                if (!geoResponse.ok) throw new Error('API de geocodificação falhou');
+
+                const geoData = await geoResponse.json();
+                if (!geoData || geoData.length === 0) {
+                    throw new Error("Localização não encontrada.");
+                }
+
+                const { lat, lon, display_name } = geoData[0];
+                locationInput.value = display_name; 
+
+                
+                await fetchAndDisplayWeather(lat, lon);
+
+            } catch (error) {
+                console.error("Erro no handleManualWeather:", error);
+                showMessage(error.message || "Não foi possível buscar dados.", true);
+                results.classList.add('hidden');
+            }
+        }
+
+        
+        
+        
+        async function fetchAndDisplayWeather(lat, lon) {
+            try {
+                
+                const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true`;
+                const weatherResponse = await fetch(weatherUrl);
+                if (!weatherResponse.ok) throw new Error('API de clima falhou');
+
+                const weatherData = await weatherResponse.json();
+                
+                const { temperature, weathercode } = weatherData.current_weather;
+                const condition = mapWeatherCode(weathercode);
+
+                
+                const poolData = calculatePoolData(temperature, condition);
+                
+                
+                updateUI(poolData, temperature, condition);
+                hideMessage();
+
+            } catch (error) {
+                console.error("Erro no fetchAndDisplayWeather:", error);
+                showMessage("Erro ao buscar dados do clima.", true);
+                results.classList.add('hidden');
+            }
+        }
+        
+        
+
+        
+        
+        
+        function mapWeatherCode(code) {
+            if (code === 0) return "Ensolarado"; 
+            if (code >= 1 && code <= 3) return "Nublado"; 
+            if (code >= 45 && code <= 48) return "Nevoeiro"; 
+            if (code >= 51 && code <= 67) return "Chuvoso"; 
+            if (code >= 80 && code <= 82) return "Chuva Forte"; 
+            if (code >= 95 && code <= 99) return "Tempestade"; 
+            return "Indefinido";
+        }
+
+        
+        
+        
+        function calculatePoolData(airTemp, condition) {
+            let poolTemp;
+            
+            
+            
+            
+            
+            switch (condition) {
+                case "Ensolarado":
+                    poolTemp = airTemp - 3; 
+                    break;
+                case "Nublado":
+                case "Nevoeiro":
+                    poolTemp = airTemp - 5; 
+                    break;
+                case "Chuvoso":
+                case "Chuva Forte":
+                case "Tempestade":
+                    poolTemp = airTemp - 7; 
+                    break;
+                default:
+                    poolTemp = airTemp - 5;
+            }
+            
+            poolTemp = Math.round(poolTemp);
+
+            
+            if (poolTemp <= 18) return { temp: poolTemp, ...CATEGORIES.GELADA };
+            if (poolTemp <= 22) return { temp: poolTemp, ...CATEGORIES.FRIA }; 
+            if (poolTemp <= 25) return { temp: poolTemp, ...CATEGORIES.TOLERAVEL }; 
+            if (poolTemp <= 29) return { temp: poolTemp, ...CATEGORIES.AGRADAVEL }; 
+            return { temp: poolTemp, ...CATEGORIES.IDEAL }; 
+        }
+
+        
+        
+        
+        function updateUI(poolData, airTemp, condition) {
+            
+            weatherInfo.textContent = `Clima atual: ${airTemp.toFixed(0)}°C, ${condition}`;
+            
+            
+            poolTempDisplay.textContent = `${poolData.temp}°C`;
+            poolStatus.textContent = poolData.status;
+            poolDescription.textContent = poolData.description;
+
+            
+            updateMarker(poolData.temp);
+
+            
+            results.classList.remove('hidden');
+        }
+
+        
+        
+        
+        function updateMarker(temp) {
+            
+            const minTemp = 15;
+            const maxTemp = 35;
+            
+            
+            const clampedTemp = Math.max(minTemp, Math.min(maxTemp, temp));
+            
+            
+            const percentage = ((clampedTemp - minTemp) / (maxTemp - minTemp)) * 100;
+            
+            
+            tempMarker.style.left = `${percentage}%`;
+            tempMarker.style.transform = `translateX(-${percentage}%)`;
+        }
+
+        
+
+        function showMessage(message, isError = false) {
+            messageBox.textContent = message;
+            messageBox.className = isError 
+                ? 'text-center text-red-600 mt-4 min-h-[1.5em]' 
+                : 'text-center text-gray-600 mt-4 min-h-[1.5em]';
+        }
+
+        function hideMessage() {
+            messageBox.textContent = '';
+        }
+
+    </script>
+</body>
+</html>
