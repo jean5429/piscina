@@ -65,6 +65,11 @@
                 </button>
             </div>
         </div>
+        
+        <div class="mb-4">
+            <label for="depthInput" class="block text-sm font-medium text-gray-700 mb-1">Profundidade da Piscina (metros)</label>
+            <input type="number" id="depthInput" value="1.5" step="0.1" min="0.5" class="w-full px-4 py-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+        </div>
 
         
         <button id="getWeatherBtn" class="w-full bg-blue-600 text-white font-bold py-3 px-6 rounded-lg shadow-lg hover:bg-blue-700 transition-all text-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
@@ -125,6 +130,7 @@
         const tempMarker = document.getElementById('tempMarker');
         const poolStatus = document.getElementById('poolStatus');
         const poolDescription = document.getElementById('poolDescription');
+        const depthInput = document.getElementById('depthInput');
 
         
         const CATEGORIES = {
@@ -269,21 +275,25 @@
         
         async function fetchAndDisplayWeather(lat, lon) {
             try {
+                const depth = parseFloat(depthInput.value) || 1.5;
                 
-                const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true`;
+                const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true&daily=temperature_2m_max,temperature_2m_min&past_days=3&timezone=auto`;
                 const weatherResponse = await fetch(weatherUrl);
                 if (!weatherResponse.ok) throw new Error('API de clima falhou');
 
                 const weatherData = await weatherResponse.json();
                 
-                const { temperature, weathercode } = weatherData.current_weather;
+                const { temperature, is_day, weathercode } = weatherData.current_weather;
+                const { temperature_2m_max, temperature_2m_min } = weatherData.daily;
+                
                 const condition = mapWeatherCode(weathercode);
+                const dayNight = is_day === 1 ? 'Dia' : 'Noite';
 
                 
-                const poolData = calculatePoolData(temperature, condition);
+                const poolData = calculatePoolData(temperature, is_day, temperature_2m_max, temperature_2m_min, depth);
                 
                 
-                updateUI(poolData, temperature, condition);
+                updateUI(poolData, temperature, condition, dayNight);
                 hideMessage();
 
             } catch (error) {
@@ -311,46 +321,49 @@
         
         
         
-        function calculatePoolData(airTemp, condition) {
-            let poolTemp;
+        function calculatePoolData(currentTemp, isDay, dailyMax, dailyMin, depth) {
+            
+            const avgDay1 = (dailyMax[0] + dailyMin[0]) / 2;
+            const avgDay2 = (dailyMax[1] + dailyMin[1]) / 2;
+            const avgDay3 = (dailyMax[2] + dailyMin[2]) / 2;
+            const historicalBaseTemp = (avgDay1 + avgDay2 + avgDay3) / 3;
+
+            const normDepth = 1.5; 
             
             
+            const depthAdjustment = (depth - normDepth) * 0.3;
             
             
-            
-            switch (condition) {
-                case "Ensolarado":
-                    poolTemp = airTemp - 3; 
-                    break;
-                case "Nublado":
-                case "Nevoeiro":
-                    poolTemp = airTemp - 5; 
-                    break;
-                case "Chuvoso":
-                case "Chuva Forte":
-                case "Tempestade":
-                    poolTemp = airTemp - 7; 
-                    break;
-                default:
-                    poolTemp = airTemp - 5;
-            }
-            
-            poolTemp = Math.round(poolTemp);
+            const weightHistorical = Math.max(0.1, Math.min(0.9, 0.5 + depthAdjustment));
+            const weightCurrent = 1.0 - weightHistorical;
 
             
-            if (poolTemp <= 18) return { temp: poolTemp, ...CATEGORIES.GELADA };
-            if (poolTemp <= 22) return { temp: poolTemp, ...CATEGORIES.FRIA }; 
-            if (poolTemp <= 25) return { temp: poolTemp, ...CATEGORIES.TOLERAVEL }; 
-            if (poolTemp <= 29) return { temp: poolTemp, ...CATEGORIES.AGRADAVEL }; 
-            return { temp: poolTemp, ...CATEGORIES.IDEAL }; 
+            let combinedTemp = (historicalBaseTemp * weightHistorical) + (currentTemp * weightCurrent);
+
+            
+            const baseModifier = (isDay === 1) ? 1.5 : -1.5; 
+            
+            
+            const dayNightModifier = baseModifier * weightCurrent;
+            
+            combinedTemp += dayNightModifier;
+
+            const finalPoolTemp = Math.round(combinedTemp);
+
+            
+            if (finalPoolTemp <= 18) return { temp: finalPoolTemp, ...CATEGORIES.GELADA };
+            if (finalPoolTemp <= 22) return { temp: finalPoolTemp, ...CATEGORIES.FRIA }; 
+            if (finalPoolTemp <= 25) return { temp: finalPoolTemp, ...CATEGORIES.TOLERAVEL }; 
+            if (finalPoolTemp <= 29) return { temp: finalPoolTemp, ...CATEGORIES.AGRADAVEL }; 
+            return { temp: finalPoolTemp, ...CATEGORIES.IDEAL }; 
         }
 
         
         
         
-        function updateUI(poolData, airTemp, condition) {
+        function updateUI(poolData, airTemp, condition, dayNight) {
             
-            weatherInfo.textContent = `Clima atual: ${airTemp.toFixed(0)}°C, ${condition}`;
+            weatherInfo.textContent = `Clima atual: ${airTemp.toFixed(0)}°C (${dayNight}), ${condition}`;
             
             
             poolTempDisplay.textContent = `${poolData.temp}°C`;
